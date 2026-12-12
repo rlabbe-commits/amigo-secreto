@@ -233,12 +233,16 @@ label.q{display:block;font-weight:800;margin:16px 0 6px}
 
   <section class="card tab hide" id="tGrand">
     <h2>Abuelos</h2>
-    <p class="lead">No entran al sorteo, pero sí al juego. Aquí cargas sus respuestas, que van al "¿de quién es este dato?".</p>
+    <p class="lead">No entran al sorteo, pero sí al juego. Sus respuestas van al "¿de quién es este dato?".</p>
     <div class="grid2">
       <div><label class="q" for="g1">Nombre</label><input id="g1" placeholder="Tata"></div>
       <div><label class="q" for="g2">Nombre</label><input id="g2" placeholder="Abuela"></div>
     </div>
-    <div class="row" style="margin-top:14px"><button class="btn" id="gEdit1" type="button">Respuestas de ①</button><button class="btn" id="gEdit2" type="button">Respuestas de ②</button></div>
+    <h3 style="margin:20px 0 6px;font-size:22px">Link para que respondan ellos</h3>
+    <p class="small" style="margin:0 0 8px" id="glStatus">Un solo link para los dos: cada uno responde lo suyo en la misma página.</p>
+    <div class="row" id="glRow"><button class="btn ghost" id="glBtn" type="button">Crear link de los abuelos</button></div>
+    <h3 style="margin:20px 0 6px;font-size:22px">O cargarlas tú</h3>
+    <div class="row" style="margin-top:6px"><button class="btn" id="gEdit1" type="button">Respuestas de ①</button><button class="btn" id="gEdit2" type="button">Respuestas de ②</button></div>
     <form id="gForm" class="hide" style="margin-top:10px"></form>
     <div class="save hide" id="gSaveRow"><button class="btn red" id="gSave" type="button">Guardar</button><span class="small" id="gState"></span></div>
   </section>
@@ -437,6 +441,7 @@ async function playerView(token){
   if (!me) return fail("Este link no existe o el sorteo se rehízo. Pídele el link de nuevo al organizador.");
   const settings = (await store.get("settings/main")) || {};
   show("vLoading", false); show("vPlayer");
+  if (me.role === "grand") return grandView(token, me);
   playerGame(token, me);
   if (me.role === "team") { $("title").textContent = "Equipo " + me.name; $("sub").textContent = "Juego de Navidad"; return; }
   $("title").textContent = "Hola, " + firstName(me.name);
@@ -533,6 +538,8 @@ async function loadAdmin(){
   $("kBaby").value = roster.game.baby || "";
   $("kSave").onclick = async () => { readGameCfg(); $("kState").textContent = (await saveRoster()) ? "Guardado ✓" : "No se pudo guardar"; };
   $("duendesBtn").onclick = createDuendes;
+  $("glBtn").onclick = createGrandLink;
+  renderGrandLink();
   $("planBtn").onclick = preparePlan;
   renderDuendes();
   const pl = await store.get("settings/gameplan").catch(() => null);
@@ -606,7 +613,7 @@ async function doDraw(){
   for (const [a, b] of pairs) ops.push({p:"people/" + a.token, d:{name:a.name, giveTo:b.name, giveToWish:b.wish, myWish:a.wish, seen:false}});
   for (const p of ps) { const w = await store.get("wishes/" + p.wish).catch(() => null); if (!w) ops.push({p:"wishes/" + p.wish, d:{name:p.name, items:[]}}); }
   const old = await store.list("people");
-  for (const o of old) if (!ps.some(p => p.token === o.id) && o.data.role !== "team") ops.push({p:"people/" + o.id, del:true});
+  for (const o of old) if (!ps.some(p => p.token === o.id) && !o.data.role) ops.push({p:"people/" + o.id, del:true});
   ops.push({p:"settings/main", d:{drawnAt:Date.now()}, merge:true});
   try { await store.batch(ops); } catch (e) { console.warn(e); return alertMsg("No se pudo guardar el sorteo: " + (e.code || e.message)); }
   drawStatus();
@@ -651,6 +658,53 @@ async function editGrand(i){
       $("gState").textContent = "Guardado ✓";
     } catch (e) { $("gState").textContent = "No se pudo guardar: " + (e.code || e.message); }
   };
+}
+
+// ====== ABUELOS: link para responder ellos ======
+async function grandView(token, me){
+  const other = me.pair ? await store.get("people/" + me.pair).catch(() => null) : null;
+  const ppl = [{tok:token, name:me.name}].concat(other ? [{tok:me.pair, name:other.name}] : []);
+  document.querySelectorAll("#vPlayer .pre").forEach(e => { e.classList.remove("pre"); e.classList.add("hide"); });
+  $("title").textContent = "Hola, " + ppl.map(p => p.name).join(" y ");
+  $("sub").textContent = `Juego de Navidad ${YEAR}`;
+  const prevs = await Promise.all(ppl.map(p => store.get("answers/" + p.tok).catch(() => null)));
+  const wrap = document.createElement("div");
+  wrap.className = "pre";
+  wrap.innerHTML = `<section class="card"><h2>Preguntas para el juego del 25</h2><p class="lead">El 25 la familia va a tener que adivinar de quién es cada respuesta. Cada uno responde lo suyo, sin mirar al otro. Se pueden dejar preguntas en blanco y volver después a este mismo link.</p></section>` +
+    ppl.map((p, i) => `<section class="card qs"><h2>${esc(p.name)}</h2><form id="gq${i}">${qFormHTML("gq" + i + "_", (prevs[i] && prevs[i].a) || {}, true)}</form><div class="save"><button class="btn red" type="button" id="gqs${i}">Guardar respuestas de ${esc(p.name)}</button><span class="small" id="gqm${i}"></span></div></section>`).join("");
+  $("vPlayer").appendChild(wrap);
+  ppl.forEach((p, i) => {
+    $("gq" + i).oninput = () => $("gqm" + i).textContent = "Sin guardar";
+    $("gqs" + i).onclick = async () => {
+      $("gqm" + i).textContent = "Guardando…";
+      try { await store.set("answers/" + p.tok, {name:p.name, a:readForm($("gq" + i)), updatedAt:Date.now()}); $("gqm" + i).textContent = "Guardado ✓"; }
+      catch (e) { console.warn(e); $("gqm" + i).textContent = "No se pudo guardar. Intenta de nuevo."; }
+    };
+  });
+  playerGame(token, {...me, name:ABUELOS});
+}
+async function createGrandLink(){
+  const n1 = $("g1").value.trim(), n2 = $("g2").value.trim();
+  if (!n1 || !n2) return alertMsg("Escribe primero los nombres de los dos abuelos.");
+  const a = rid(), b = rid();
+  try {
+    await store.batch([{p:"people/" + a, d:{name:n1, role:"grand", pair:b}}, {p:"people/" + b, d:{name:n2, role:"grand", pair:a}}]);
+    roster.grandLink = {a, b};
+    await saveRoster();
+    renderGrandLink();
+  } catch (e) { alertMsg("No se pudo crear el link: " + (e.code || e.message)); }
+}
+async function renderGrandLink(){
+  const gl = roster.grandLink;
+  if (!gl) return;
+  const url = `${location.origin}${location.pathname}?p=${gl.a}`;
+  const msg = `Para el juego del 25: en este link responden cada uno unas preguntas cortas. Después la familia tiene que adivinar de quién es cada respuesta.\n${url}`;
+  $("glRow").innerHTML = `<a class="btn" style="display:inline-flex;align-items:center;text-decoration:none;background:#1f9d55;color:#fff" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="btn ghost" type="button" id="glCopy">Copiar link</button>`;
+  $("glCopy").onclick = async () => { try { await navigator.clipboard.writeText(url); $("glCopy").textContent = "Copiado ✓"; } catch { $("glCopy").textContent = "No se pudo copiar"; } };
+  const tot = QUESTIONS.filter(q => !q.player).length;
+  const [x, y] = await Promise.all([gl.a, gl.b].map(t => store.get("answers/" + t).catch(() => null)));
+  const n = d => Object.keys((d && d.a) || {}).length;
+  $("glStatus").textContent = `${$("g1").value || "①"}: ${n(x)}/${tot} respondidas · ${$("g2").value || "②"}: ${n(y)}/${tot} respondidas`;
 }
 
 // ====== JUEGO DEL 25 ======
@@ -759,9 +813,11 @@ async function preparePlan(){
   const answers = await store.list("answers").catch(() => []);
   const grandNames = (roster.grand || []).map(g => g.name).filter(Boolean);
   const hasGrand = grandNames.length > 0;
-  const ownerOf = a => (a.id === "g1" || a.id === "g2") ? ABUELOS : a.data.name;
+  const gl = roster.grandLink || {};
+  const isGrand = id => ["g1", "g2", gl.a, gl.b].includes(id);
+  const ownerOf = a => isGrand(a.id) ? ABUELOS : a.data.name;
   const qText = Object.fromEntries(QUESTIONS.map(q => [q.id, q.q]));
-  const datoOpts = adults.concat(answers.some(a => a.id === "g1" || a.id === "g2") ? [ABUELOS] : []);
+  const datoOpts = adults.concat(answers.some(a => isGrand(a.id) && Object.keys(a.data.a || {}).length) ? [ABUELOS] : []);
   const datos = [], abus = [], wishes = [];
   for (const a of answers) for (const [k, v] of Object.entries(a.data.a || {})) {
     if (!v) continue;
@@ -828,6 +884,7 @@ async function tvView(){
   roster.people.forEach(p => tokenName[p.token] = p.name);
   if (roster.game && roster.game.duendes) tokenName[roster.game.duendes] = DUENDES;
   tokenName.abuelos = ABUELOS;
+  if (roster.grandLink) { tokenName[roster.grandLink.a] = ABUELOS; tokenName[roster.grandLink.b] = ABUELOS; }
   let votes = [], unVotes = () => {};
   const cur = () => plan.items[plan.idx];
   const save = () => store.set("settings/gameplan", plan);
