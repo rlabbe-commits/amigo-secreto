@@ -45,10 +45,21 @@ service cloud.firestore {
       allow create, update: if isAdmin() || (isPlayer(t) && request.resource.data.keys().hasOnly(['name', 'a', 'updatedAt']));
     }
 
-    // Juego del 25 (próxima versión)
+    // Juego del 25: la tele publica el estado; cada celular vota con su link
     match /game/{doc=**} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+    match /votes/{vid} {
+      allow get: if true;
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin() || (
+        isPlayer(request.resource.data.token)
+        && vid == request.resource.data.item + '_' + request.resource.data.token
+        && request.resource.data.keys().hasOnly(['item', 'token', 'choice', 'at'])
+        && get(/databases/$(database)/documents/game/state).data.open == true
+        && get(/databases/$(database)/documents/game/state).data.id == request.resource.data.item
+      );
     }
   }
 }

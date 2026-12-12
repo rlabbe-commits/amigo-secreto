@@ -63,6 +63,29 @@ label.q{display:block;font-weight:800;margin:16px 0 6px}
 <div id="vPlayer" class="hide">
 
 <style>
+.live{background:var(--pine);color:#fff;border:0}
+.live h2{color:#fff}
+.live .kind{display:inline-block;background:var(--gold);color:var(--ink);font-weight:800;font-size:14px;border-radius:99px;padding:2px 12px;margin-bottom:10px}
+.live .label{opacity:.85;margin:0 0 4px}
+.live .big{font-family:"Baloo 2";font-size:clamp(26px,7vw,40px);line-height:1.1;margin:0 0 14px;overflow-wrap:anywhere}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opts button{background:#fff;color:var(--pine);min-height:56px;font-size:18px;border-radius:14px}
+.opts button.sel{background:var(--gold);color:var(--ink);outline:3px solid #fff}
+.opts button.ok{background:#3ccf86;color:#06301c}
+.opts button:disabled{cursor:default}
+.live .note{margin:12px 0 0;font-weight:700;opacity:.95}
+.live .pts{font-family:"Baloo 2";font-size:34px;color:var(--gold)}
+</style>
+<section class="card live hide" id="gameCard">
+  <span class="kind" id="gKind">En vivo</span>
+  <p class="label" id="gLabel"></p>
+  <p class="big" id="gPrompt">Mira la tele</p>
+  <div class="opts" id="gOpts"></div>
+  <p class="note" id="gNote"></p>
+  <button class="btn gold" id="gShowPre" type="button" style="margin-top:14px">Ver mi sorteo y wishlist</button>
+</section>
+
+<style>
 .env{position:relative;height:240px;perspective:900px;margin:6px 0 4px}
 .env button.flap{position:absolute;inset:0;width:100%;height:100%;border-radius:18px;background:var(--pine);color:#fff;display:grid;place-items:center;font-family:"Baloo 2";font-size:28px;transition:transform .7s cubic-bezier(.6,0,.3,1),opacity .7s;transform-origin:top;z-index:2;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.06) 0 14px,transparent 14px 28px)}
 .env button.flap span{display:block;font:600 15px Nunito;opacity:.85;margin-top:4px}
@@ -79,7 +102,7 @@ label.q{display:block;font-weight:800;margin:16px 0 6px}
 .facts b{display:block;font-family:"Baloo 2";font-size:22px;line-height:1.1}
 .facts span{font-size:13px;color:var(--muted)}
 </style>
-<section class="card">
+<section class="card pre">
   <h2 id="hello">Hola</h2>
   <p class="lead">Este link es solo tuyo. No lo reenvíes.</p>
   <div class="env" id="env">
@@ -108,13 +131,13 @@ label.q{display:block;font-weight:800;margin:16px 0 6px}
 @media(min-width:560px){.add{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}}
 .empty{color:var(--muted);font-style:italic;margin:6px 0}
 </style>
-<section class="card" id="theirCard">
+<section class="card pre" id="theirCard">
   <h2 id="theirTitle">Lo que pidió</h2>
   <p class="lead">Se actualiza solo cuando agrega cosas.</p>
   <ul class="wl" id="theirList"></ul>
 </section>
 
-<section class="card">
+<section class="card pre">
   <h2>Tu wishlist</h2>
   <p class="lead">Ideas para quien te sacó. Con link si lo tienes.</p>
   <ul class="wl" id="myList"></ul>
@@ -131,7 +154,7 @@ label.q{display:block;font-weight:800;margin:16px 0 6px}
 .prog i{display:block;height:100%;background:var(--red);width:0;transition:width .4s}
 .save{position:sticky;bottom:12px;margin-top:18px;display:flex;gap:10px;align-items:center;background:var(--card);padding:8px 0}
 </style>
-<section class="card qs">
+<section class="card qs pre">
   <h2>Preguntas para el concurso</h2>
   <p class="lead">El 25 en la tele vamos a adivinar de quién es cada respuesta. Mientras mejores, más divertido. Se muestran recién ese día.</p>
   <div class="prog"><i id="qProg"></i></div>
@@ -222,11 +245,63 @@ label.q{display:block;font-weight:800;margin:16px 0 6px}
 
   <section class="card tab hide" id="tGame">
     <h2>Juego del 25</h2>
-    <p class="lead">Pantalla para la tele, votación desde los celulares y comodines para los niños. Viene en la próxima versión.</p>
+    <p class="lead">La tele muestra las preguntas y cada uno vota desde el mismo link de su sorteo. Los niños grandes juegan como equipo Duendes, los chicos son comodines y el más chico elige qué regalo se abre.</p>
+    <div class="grid2">
+      <div><label class="q" for="kKids">Comodines (niños chicos, separados por coma)</label><input id="kKids" placeholder="Nombres"></div>
+      <div><label class="q" for="kBaby">La mano inocente (elige el próximo regalo)</label><input id="kBaby" placeholder="Nombre"></div>
+    </div>
+    <div class="save"><button class="btn" id="kSave" type="button">Guardar</button><span class="small" id="kState"></span></div>
+    <h3 style="margin:20px 0 6px;font-size:22px">Equipo Duendes</h3>
+    <p class="small" style="margin:0 0 8px">Un link para el celular o tablet que comparten los niños grandes.</p>
+    <div class="row" id="duendesRow"><button class="btn ghost" id="duendesBtn" type="button">Crear link de los Duendes</button></div>
+    <h3 style="margin:20px 0 6px;font-size:22px">El día del juego</h3>
+    <p class="small" style="margin:0 0 8px" id="planInfo">Prepara el juego cuando todos hayan respondido. Arma las rondas con las respuestas, las wishlists y el sorteo.</p>
+    <div class="row">
+      <button class="btn red" id="planBtn" type="button">Preparar juego</button>
+      <a class="btn gold" id="tvLink" href="?tv" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Abrir pantalla de la tele</a>
+    </div>
   </section>
 </div>
 </div>
 </main>
+
+<style>
+body.tv{background:var(--pine);color:#fff}
+body.tv .top,body.tv main{display:none}
+#vTV{min-height:100vh;display:grid;grid-template-rows:auto 1fr auto auto;padding:2.2vw 3vw 1.2vw;gap:1.6vw}
+.tvTop{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.tvTop .k{background:var(--gold);color:var(--ink);font-weight:800;border-radius:99px;padding:.3em 1em;font-size:clamp(16px,1.6vw,26px)}
+.tvTop .n{opacity:.75;font-weight:700;font-size:clamp(14px,1.3vw,22px)}
+.stage{display:grid;align-content:center;gap:1.6vw}
+.stage .lbl{font-size:clamp(18px,2vw,34px);opacity:.85;margin:0}
+.stage .pr{font-family:"Baloo 2";font-size:clamp(34px,5.2vw,92px);line-height:1.05;margin:0;overflow-wrap:anywhere}
+.stage .sub{font-size:clamp(18px,1.8vw,30px);margin:0;color:var(--gold);font-weight:800}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13vw),1fr));gap:1vw}
+.tile{background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.18);border-radius:1.2vw;padding:1vw 1.2vw;font-weight:800;font-size:clamp(16px,1.9vw,32px);color:#fff;text-align:left;min-height:auto;display:grid;gap:.3vw}
+.tile small{font-size:clamp(12px,1vw,18px);opacity:.8;font-weight:600}
+.tile.ok{background:var(--gold);color:var(--ink);border-color:var(--gold)}
+.tile.ok small{opacity:1}
+.tile.wc{outline:4px dashed var(--gold);outline-offset:3px}
+.env2{background:var(--red);border-color:var(--red);font-family:"Baloo 2";font-size:clamp(36px,5vw,90px);text-align:center;aspect-ratio:4/3;place-items:center}
+.score{display:flex;gap:.8vw;flex-wrap:wrap;align-items:center;font-size:clamp(14px,1.3vw,22px)}
+.score span{background:rgba(255,255,255,.1);border-radius:99px;padding:.3em .9em;font-weight:700}
+.score span b{color:var(--gold);margin-left:.4em}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid rgba(255,255,255,.15);padding-top:10px}
+.ctrl button{min-height:40px;font-size:15px}
+.ctrl .info{opacity:.75;font-size:14px;margin-left:auto}
+.ctrl select{width:auto;min-height:40px;padding:6px 10px}
+.rank{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8vw;max-width:1200px;width:100%;margin:auto}
+.rank div:first-child{grid-column:1/-1;font-size:clamp(26px,3.4vw,60px)}
+.rank div{display:grid;grid-template-columns:3vw minmax(0,1fr) auto;gap:1vw;align-items:center;font-size:clamp(18px,2vw,34px);font-weight:800;background:rgba(255,255,255,.08);border-radius:1vw;padding:.6vw 1.2vw}
+.rank div:first-child{background:var(--gold);color:var(--ink)}
+.rank i{font-style:normal;opacity:.7}
+</style>
+<div id="vTV" class="hide">
+  <div class="tvTop"><span class="k" id="tvKind">Juego</span><span class="n" id="tvN"></span></div>
+  <div class="stage" id="tvStage"><p class="pr">Preparando…</p></div>
+  <div class="score" id="tvScore"></div>
+  <div class="ctrl" id="tvCtrl"></div>
+</div>
 
 <div class="dlg hide" id="dlg"><div class="card"><h2 id="dlgT"></h2><p class="lead" id="dlgB"></p><div class="row" style="justify-content:flex-end"><button class="btn ghost" id="dlgNo" type="button">Cancelar</button><button class="btn red" id="dlgYes" type="button">Sí</button></div></div></div>
 
@@ -265,7 +340,8 @@ const fail = t => { show("vLoading", false); show("vError"); $("errText").textCo
 const firstName = s => String(s||"").trim().split(/\s+/)[0];
 
 // ====== CAPA DE DATOS: Firebase o demo local ======
-const DEMO = FIREBASE_CONFIG.apiKey.startsWith("PEGAR");
+const QS = new URLSearchParams(location.search);
+const DEMO = FIREBASE_CONFIG.apiKey.startsWith("PEGAR") || QS.has("demo");
 let store;
 
 function demoStore(){
@@ -274,8 +350,10 @@ function demoStore(){
   let mem = load();
   const subs = new Map();
   const save = () => { try { localStorage.setItem(K, JSON.stringify(mem)); } catch {} };
-  const fire = p => (subs.get(p) || []).forEach(f => f(mem[p] ? structuredClone(mem[p]) : null));
-  addEventListener("storage", e => { if (e.key === K) { mem = load(); subs.forEach((_, p) => fire(p)); } });
+  const cw = [];
+  const listQ = (c, fld, v) => Object.keys(mem).filter(k => k.startsWith(c + "/") && k.split("/").length === 2 && (fld == null || mem[k][fld] === v)).map(k => ({id:k.split("/")[1], data:structuredClone(mem[k])}));
+  const fire = p => { (subs.get(p) || []).forEach(f => f(mem[p] ? structuredClone(mem[p]) : null)); cw.forEach(w => { if (p.startsWith(w.c + "/")) w.f(listQ(w.c, w.fld, w.v)); }); };
+  addEventListener("storage", e => { if (e.key === K) { mem = load(); subs.forEach((_, p) => fire(p)); cw.forEach(w => w.f(listQ(w.c, w.fld, w.v))); } });
   const api = {
     async get(p){ return mem[p] ? structuredClone(mem[p]) : null; },
     async set(p, d, merge){ mem[p] = merge ? {...(mem[p]||{}), ...d} : {...d}; save(); fire(p); },
@@ -283,6 +361,7 @@ function demoStore(){
     async del(p){ delete mem[p]; save(); fire(p); },
     async list(c){ return Object.keys(mem).filter(k => k.startsWith(c + "/") && k.split("/").length === 2).map(k => ({id:k.split("/")[1], data:structuredClone(mem[k])})); },
     watch(p, f){ if (!subs.has(p)) subs.set(p, []); subs.get(p).push(f); f(mem[p] ? structuredClone(mem[p]) : null); return () => {}; },
+    watchQ(c, fld, v, f){ const w = {c, fld, v, f}; cw.push(w); f(listQ(c, fld, v)); return () => { const i = cw.indexOf(w); if (i >= 0) cw.splice(i, 1); }; },
     async batch(ops){ for (const o of ops) { if (o.del) delete mem[o.p]; else mem[o.p] = o.merge ? {...(mem[o.p]||{}), ...o.d} : {...o.d}; } save(); ops.forEach(o => fire(o.p)); },
     onUser(f){ f({email:"demo@local", displayName:"Organizador (demo)"}); },
     async signIn(){}, async signOut(){ location.hash = ""; location.reload(); },
@@ -308,6 +387,7 @@ async function fireStore(){
     async del(p){ await fs.deleteDoc(ref(p)); },
     async list(c){ const q = await fs.getDocs(fs.collection(db, c)); return q.docs.map(d => ({id:d.id, data:d.data()})); },
     watch(p, f){ return fs.onSnapshot(ref(p), s => f(s.exists() ? s.data() : null), e => console.warn(e)); },
+    watchQ(c, fld, v, f){ return fs.onSnapshot(fs.query(fs.collection(db, c), fs.where(fld, "==", v)), q => f(q.docs.map(d => ({id:d.id, data:d.data()}))), e => console.warn(e)); },
     async batch(ops){ const b = fs.writeBatch(db); for (const o of ops) { if (o.del) b.delete(ref(o.p)); else b.set(ref(o.p), o.d, o.merge ? {merge:true} : {}); } await b.commit(); },
     onUser(f){ au.onAuthStateChanged(auth, u => { me = u; f(u); }); },
     async signIn(){
@@ -357,6 +437,8 @@ async function playerView(token){
   if (!me) return fail("Este link no existe o el sorteo se rehízo. Pídele el link de nuevo al organizador.");
   const settings = (await store.get("settings/main")) || {};
   show("vLoading", false); show("vPlayer");
+  playerGame(token, me);
+  if (me.role === "team") { $("title").textContent = "Equipo " + me.name; $("sub").textContent = "Juego de Navidad"; return; }
   $("title").textContent = "Hola, " + firstName(me.name);
   $("sub").textContent = `Amigo secreto familia · Navidad ${YEAR}`;
   $("hello").textContent = "Tu sorteo";
@@ -408,7 +490,7 @@ async function alertMsg(t){ show("dlgNo", false); await confirmBox("Ups", t, "OK
 
 // ====== ADMIN ======
 let roster = null;
-async function adminView(){
+async function adminView(tv){
   show("vLoading", false); show("vAdmin");
   $("title").textContent = "Organizador";
   $("loginBtn").onclick = async () => {
@@ -418,6 +500,7 @@ async function adminView(){
   store.onUser(async u => {
     if (!u) { show("aLogin"); show("aPanel", false); return; }
     if (!store.isAdmin()) { show("aLogin"); show("loginErr"); $("loginErr").textContent = `${u.email} no es el organizador.`; return; }
+    if (tv) { show("vAdmin", false); return tvView(); }
     show("aLogin", false); show("aPanel");
     $("whoTxt").textContent = "Conectado como " + (u.email || "");
     await loadAdmin();
@@ -445,6 +528,15 @@ async function loadAdmin(){
   $("drawBtn").onclick = doDraw;
   $("gEdit1").onclick = () => editGrand(0);
   $("gEdit2").onclick = () => editGrand(1);
+  roster.game = roster.game || {};
+  $("kKids").value = (roster.game.kids || []).join(", ");
+  $("kBaby").value = roster.game.baby || "";
+  $("kSave").onclick = async () => { readGameCfg(); $("kState").textContent = (await saveRoster()) ? "Guardado ✓" : "No se pudo guardar"; };
+  $("duendesBtn").onclick = createDuendes;
+  $("planBtn").onclick = preparePlan;
+  renderDuendes();
+  const pl = await store.get("settings/gameplan").catch(() => null);
+  if (pl) $("planInfo").textContent = `Juego preparado: ${pl.items.length} pasos. Si alguien respondió después, vuelve a prepararlo (los puntajes parten de cero).`;
 }
 
 function drawPeople(){
@@ -514,7 +606,7 @@ async function doDraw(){
   for (const [a, b] of pairs) ops.push({p:"people/" + a.token, d:{name:a.name, giveTo:b.name, giveToWish:b.wish, myWish:a.wish, seen:false}});
   for (const p of ps) { const w = await store.get("wishes/" + p.wish).catch(() => null); if (!w) ops.push({p:"wishes/" + p.wish, d:{name:p.name, items:[]}}); }
   const old = await store.list("people");
-  for (const o of old) if (!ps.some(p => p.token === o.id)) ops.push({p:"people/" + o.id, del:true});
+  for (const o of old) if (!ps.some(p => p.token === o.id) && o.data.role !== "team") ops.push({p:"people/" + o.id, del:true});
   ops.push({p:"settings/main", d:{drawnAt:Date.now()}, merge:true});
   try { await store.batch(ops); } catch (e) { console.warn(e); return alertMsg("No se pudo guardar el sorteo: " + (e.code || e.message)); }
   drawStatus();
@@ -561,14 +653,343 @@ async function editGrand(i){
   };
 }
 
+// ====== JUEGO DEL 25 ======
+const KIND = {pick:"La mano inocente", gift:"¿Quién te regaló?", dato:"¿De quién es este dato?", wish:"¿Quién pidió esto?", abuelos:"Ronda de los abuelos", best:"Mejor regalo", final:"Ranking final"};
+const ABUELOS = "Abuelos", DUENDES = "Duendes";
+const YES = "Sí, lo saben", NO = "Ni idea";
+
+// --- celular de cada jugador ---
+function playerGame(token, me){
+  const team = me.role === "team";
+  const myVote = {};
+  let preOpen = false, last = null;
+  const pre = on => document.querySelectorAll("#vPlayer .pre").forEach(e => e.classList.toggle("hide", !on));
+  if (team) { pre(false); show("gameCard"); show("gShowPre", false); }
+  $("gShowPre").onclick = () => { preOpen = !preOpen; pre(preOpen); $("gShowPre").textContent = preOpen ? "Volver al juego" : "Ver mi sorteo y wishlist"; };
+  const render = st => {
+    last = st;
+    const live = !!(st && st.active);
+    show("gameCard", live || team);
+    if (!team) { pre(!live || preOpen); show("gShowPre", live); }
+    const box = $("gOpts");
+    if (!live) { $("gKind").textContent = "Juego del 25"; $("gLabel").textContent = ""; $("gPrompt").textContent = "El juego todavía no parte. Deja esta página abierta."; box.innerHTML = ""; $("gNote").textContent = ""; return; }
+    $("gKind").textContent = KIND[st.kind] || "En vivo";
+    $("gLabel").textContent = st.label || "";
+    $("gPrompt").textContent = st.prompt || "Mira la tele";
+    const mine = myVote[st.id];
+    const giver = st.kind === "gift" && me.giveTo && me.giveTo === st.recipient;
+    const opts = st.options || [];
+    box.innerHTML = opts.map((o, i) => `<button type="button" data-i="${i}">${esc(o)}</button>`).join("");
+    box.querySelectorAll("button").forEach(b => {
+      const o = opts[+b.dataset.i];
+      if (o === mine) b.classList.add("sel");
+      if (st.revealed && (st.answers || []).includes(o)) b.classList.add("ok");
+      b.disabled = !st.open || giver;
+      b.onclick = async () => {
+        if (!last || !last.open || last.id !== st.id) return;
+        myVote[st.id] = o; render(last);
+        try { await store.set(`votes/${st.id}_${token}`, {item:st.id, token, choice:o, at:Date.now()}); }
+        catch (e) { console.warn(e); $("gNote").textContent = "No se guardó tu voto. Intenta de nuevo."; }
+      };
+    });
+    let note = "";
+    if (st.kind === "final") {
+      const pos = (st.ranking || []).findIndex(r => r.name === me.name);
+      note = pos >= 0 ? `Quedaste en el lugar ${pos + 1} con ${st.ranking[pos].pts} puntos` : "";
+    } else if (st.kind === "pick") note = "Mira la tele";
+    else if (giver) note = "Este regalo lo hiciste tú. No votas: pon cara de nada.";
+    else if (st.revealed) { const g = (st.gained || {})[me.name]; note = g ? `+${g} puntos` : "Esta vez no sumaste"; }
+    else if (st.open) note = mine ? `Votaste por ${mine}. Puedes cambiarlo hasta que se revele.` : "Elige una opción";
+    else note = "Votación cerrada";
+    $("gNote").textContent = note;
+  };
+  store.watch("game/state", async st => {
+    if (st && st.id && myVote[st.id] === undefined) {
+      const v = await store.get(`votes/${st.id}_${token}`).catch(() => null);
+      myVote[st.id] = v ? v.choice : null;
+    }
+    render(st);
+  });
+}
+
+// --- panel: configuración del juego ---
+function readGameCfg(){
+  roster.game = roster.game || {};
+  roster.game.kids = $("kKids").value.split(",").map(x => x.trim()).filter(Boolean);
+  roster.game.baby = $("kBaby").value.trim();
+}
+function renderDuendes(){
+  const t = roster.game && roster.game.duendes;
+  if (!t) return;
+  const url = `${location.origin}${location.pathname}?p=${t}`;
+  const msg = `Link del equipo Duendes para el juego del 25. Ábranlo en el celular o tablet que van a usar:\n${url}`;
+  $("duendesRow").innerHTML = `<a class="btn" style="display:inline-flex;align-items:center;text-decoration:none;background:#1f9d55;color:#fff" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="btn ghost" type="button" id="duCopy">Copiar link</button>`;
+  $("duCopy").onclick = async () => { try { await navigator.clipboard.writeText(url); $("duCopy").textContent = "Copiado ✓"; } catch { $("duCopy").textContent = "No se pudo copiar"; } };
+}
+async function createDuendes(){
+  readGameCfg();
+  const t = rid();
+  try {
+    await store.set("people/" + t, {name:DUENDES, role:"team"});
+    roster.game.duendes = t;
+    await saveRoster();
+    renderDuendes();
+  } catch (e) { alertMsg("No se pudo crear el link: " + (e.code || e.message)); }
+}
+
+function splitAbuelosQ(txt){
+  const m = String(txt).split(/\s*(?:→|->|=>)\s*/);
+  if (m.length >= 2) return [m[0], m.slice(1).join(" ")];
+  const i = txt.indexOf("?");
+  if (i > 0 && i < txt.length - 1) return [txt.slice(0, i + 1), txt.slice(i + 1).replace(/^[\s:,-]+/, "")];
+  return [txt, ""];
+}
+
+async function preparePlan(){
+  readGameCfg();
+  if (!(await saveRoster())) return;
+  const main = (await store.get("settings/main")) || {};
+  if (!main.drawnAt) return alertMsg("Primero hay que hacer el sorteo.");
+  const had = await store.get("settings/gameplan").catch(() => null);
+  if (had && !(await confirmBox("¿Preparar de nuevo?", "Vuelve a armar las rondas con las respuestas que haya ahora. Los puntajes parten de cero.", "Preparar"))) return;
+  const adults = roster.people.map(p => p.name);
+  const people = await store.list("people");
+  const giverOf = {};
+  for (const p of people) if (p.data.giveTo) giverOf[p.data.giveTo] = p.data.name;
+  const answers = await store.list("answers").catch(() => []);
+  const grandNames = (roster.grand || []).map(g => g.name).filter(Boolean);
+  const hasGrand = grandNames.length > 0;
+  const ownerOf = a => (a.id === "g1" || a.id === "g2") ? ABUELOS : a.data.name;
+  const qText = Object.fromEntries(QUESTIONS.map(q => [q.id, q.q]));
+  const datoOpts = adults.concat(answers.some(a => a.id === "g1" || a.id === "g2") ? [ABUELOS] : []);
+  const datos = [], abus = [], wishes = [];
+  for (const a of answers) for (const [k, v] of Object.entries(a.data.a || {})) {
+    if (!v) continue;
+    if (k === "pabuelos") { const [q, ans] = splitAbuelosQ(v); abus.push({kind:"abuelos", prompt:q, answer:ans, from:a.data.name}); }
+    else if (qText[k]) datos.push({kind:"dato", label:qText[k], prompt:v, owner:ownerOf(a)});
+  }
+  for (const p of roster.people) {
+    const w = await store.get("wishes/" + p.wish).catch(() => null);
+    shuffle(((w && w.items) || []).slice()).slice(0, 2).forEach(it => wishes.push({kind:"wish", prompt:it.t, owner:p.name}));
+  }
+  shuffle(datos); shuffle(abus); shuffle(wishes);
+  // reparte para no repetir dueño seguido
+  const pool = [];
+  const A = datos.slice(0, 14), B = wishes.slice(0, 5), C = hasGrand ? abus.slice(0, 4) : [];
+  while (A.length || B.length || C.length) {
+    if (A.length) pool.push(A.shift());
+    if (A.length) pool.push(A.shift());
+    if (B.length) pool.push(B.shift());
+    if (C.length) pool.push(C.shift());
+  }
+  const recips = shuffle(adults.filter(n => giverOf[n]));
+  const kids = (roster.game.kids || []);
+  const items = [];
+  let wc = 0;
+  const per = Math.max(1, Math.ceil(pool.length / Math.max(1, recips.length)));
+  recips.forEach(() => {
+    items.push({kind:"pick"});
+    items.push({kind:"gift"});
+    for (let j = 0; j < per && pool.length; j++) {
+      const it = pool.shift();
+      if (kids.length && (it.kind === "dato" || it.kind === "wish") && wc % 2 === 0) it.wc = kids[(wc / 2) % kids.length];
+      if (it.kind === "dato" || it.kind === "wish") wc++;
+      items.push(it);
+    }
+  });
+  items.push({kind:"best"}, {kind:"final"});
+  const pid = rid(6);
+  items.forEach((it, i) => {
+    it.id = `${pid}-${i}`;
+    if (it.kind === "gift" || it.kind === "best") it.options = adults.slice();
+    if (it.kind === "dato") it.options = datoOpts.slice();
+    if (it.kind === "wish") it.options = adults.slice();
+    if (it.kind === "abuelos") it.options = [YES, NO];
+  });
+  const players = adults.concat(roster.game.duendes ? [DUENDES] : [], hasGrand ? [ABUELOS] : []);
+  const plan = {items, idx:-1, phase:"", remaining:recips, giverOf, scores:Object.fromEntries(players.map(n => [n, 0])), players, createdAt:Date.now()};
+  try {
+    await store.set("settings/gameplan", plan);
+    await store.set("game/state", {active:false});
+    $("planInfo").textContent = `Juego preparado: ${items.length} pasos (${recips.length} regalos, ${items.length - 2 - recips.length * 2} preguntas). Abre la pantalla de la tele para partir.`;
+  } catch (e) { alertMsg("No se pudo preparar: " + (e.code || e.message)); }
+}
+
+// --- pantalla de la tele (la maneja el organizador) ---
+async function tvView(){
+  document.body.classList.add("tv");
+  show("vTV");
+  roster = await store.get("settings/roster");
+  let plan = await store.get("settings/gameplan").catch(() => null);
+  if (!plan) { $("tvStage").innerHTML = `<p class="pr">Primero prepara el juego en el panel</p>`; return; }
+  const kids = (roster.game && roster.game.kids) || [];
+  const baby = (roster.game && roster.game.baby) || "La mano inocente";
+  const tokenName = {};
+  roster.people.forEach(p => tokenName[p.token] = p.name);
+  if (roster.game && roster.game.duendes) tokenName[roster.game.duendes] = DUENDES;
+  tokenName.abuelos = ABUELOS;
+  let votes = [], unVotes = () => {};
+  const cur = () => plan.items[plan.idx];
+  const save = () => store.set("settings/gameplan", plan);
+
+  const ranking = () => Object.entries(plan.scores).map(([name, pts]) => ({name, pts})).sort((a, b) => b.pts - a.pts);
+  const publish = async () => {
+    const it = cur();
+    if (!it) return store.set("game/state", {active:false});
+    const st = {active:true, id:it.id, kind:it.kind, n:plan.idx + 1, total:plan.items.length, open:plan.phase === "open", revealed:plan.phase === "revealed", options:it.options || [], label:"", prompt:"", scores:plan.scores};
+    if (it.kind === "pick") st.prompt = `${baby} elige el próximo regalo`;
+    if (it.kind === "gift") { st.recipient = it.recipient; st.prompt = `Abre su regalo: ${it.recipient}`; st.label = "¿Quién se lo regaló?"; st.options = (it.options || []).filter(n => n !== it.recipient); }
+    if (it.kind === "dato") { st.label = it.label; st.prompt = `“${it.prompt}”`; }
+    if (it.kind === "wish") { st.label = "Alguien pidió esto en su wishlist"; st.prompt = it.prompt; }
+    if (it.kind === "abuelos") { st.label = "¿Los abuelos sabrán la respuesta?"; st.prompt = it.prompt; }
+    if (it.kind === "best") { st.label = "¿Quién hizo el mejor regalo de la noche?"; st.prompt = "Vota por quien lo regaló"; }
+    if (it.kind === "final") { st.prompt = "Ranking final"; st.ranking = ranking(); }
+    if (it.wc) st.wc = {kid:it.wc, target:it.wcTarget || null};
+    if (plan.phase === "revealed") { st.answers = it.answers || []; st.gained = it.gained || {}; st.answerText = it.answerText || ""; }
+    await store.set("game/state", st);
+  };
+
+  const listenVotes = () => {
+    unVotes();
+    const it = cur();
+    votes = [];
+    if (!it) return;
+    unVotes = store.watchQ("votes", "item", it.id, list => { votes = list.map(v => v.data); draw(); });
+  };
+
+  const go = async idx => {
+    plan.idx = idx; plan.phase = "";
+    const it = cur();
+    if (it && ["gift", "dato", "wish", "abuelos", "best"].includes(it.kind)) plan.phase = it.gained ? "revealed" : "open";
+    await save(); listenVotes(); await publish(); draw();
+  };
+
+  const addPts = (gained) => { for (const [n, p] of Object.entries(gained)) plan.scores[n] = (plan.scores[n] || 0) + p; };
+  const lastVotes = () => { const m = {}; votes.forEach(v => { const n = tokenName[v.token]; if (n) m[n] = v.choice; }); return m; };
+
+  const reveal = async () => {
+    const it = cur(); const vs = lastVotes(); const g = {};
+    if (it.kind === "gift") {
+      const giver = plan.giverOf[it.recipient];
+      const elig = Object.entries(vs).filter(([n]) => n !== giver);
+      const right = elig.filter(([, c]) => c === giver).map(([n]) => n);
+      right.forEach(n => g[n] = 100);
+      if (elig.length && right.length < elig.length / 2) g[giver] = (g[giver] || 0) + 150;
+      it.answers = [giver]; it.answerText = `Se lo regaló ${giver}` + (g[giver] ? ". ¡Despistó a la mayoría: +150!" : "");
+    }
+    if (it.kind === "dato" || it.kind === "wish") {
+      const right = Object.entries(vs).filter(([n, c]) => n !== it.owner && c === it.owner).map(([n]) => n);
+      right.forEach(n => g[n] = it.wcTarget === n ? 200 : 100);
+      it.answers = [it.owner]; it.answerText = `Era de ${it.owner}`;
+    }
+    if (it.kind === "abuelos") { it.answers = []; it.answerText = it.answer ? `Respuesta: ${it.answer}` : "Que los abuelos respondan"; }
+    if (it.kind === "best") {
+      const tally = {};
+      Object.entries(vs).forEach(([n, c]) => { if (n !== c) tally[c] = (tally[c] || 0) + 1; });
+      const max = Math.max(0, ...Object.values(tally));
+      const win = max ? Object.keys(tally).filter(k => tally[k] === max) : [];
+      win.forEach(n => g[n] = 200);
+      it.answers = win; it.answerText = win.length ? `Mejor regalo: ${win.join(" y ")} (+200)` : "Nadie votó";
+    }
+    it.votes = vs; it.gained = g; addPts(g);
+    plan.phase = "revealed";
+    await save(); await publish(); draw();
+  };
+  const markAbuelos = async ok => {
+    const it = cur(); if (it.marked != null) return;
+    const g = {};
+    if (ok) g[ABUELOS] = 100;
+    Object.entries(it.votes || {}).forEach(([n, c]) => { if ((c === YES) === ok) g[n] = (g[n] || 0) + 50; });
+    it.marked = ok; it.gained = g; it.answers = [ok ? YES : NO];
+    it.answerText = (it.answer ? `Respuesta: ${it.answer}. ` : "") + (ok ? "¡Lo sabían!" : "No lo sabían");
+    addPts(g); await save(); await publish(); draw();
+  };
+  const pickEnvelope = async k => {
+    const name = plan.remaining.splice(k, 1)[0];
+    const nxt = plan.items[plan.idx + 1];
+    if (nxt && nxt.kind === "gift") nxt.recipient = name;
+    await go(plan.idx + 1);
+  };
+  const setWc = async n => { const it = cur(); it.wcTarget = n || null; await save(); await publish(); draw(); };
+  const abuVote = async c => { if (!c) return; await store.set(`votes/${cur().id}_abuelos`, {item:cur().id, token:"abuelos", choice:c, at:Date.now()}); };
+  const end = async () => { if (await confirmBox("¿Terminar el juego?", "Los celulares vuelven a la página normal.", "Terminar")) { plan.idx = plan.items.length; await save(); unVotes(); await store.set("game/state", {active:false}); draw(); } };
+
+  function draw(){
+    const it = cur();
+    const stage = $("tvStage"), ctrl = $("tvCtrl");
+    $("tvScore").innerHTML = ranking().map(r => `<span>${esc(r.name)}<b>${r.pts}</b></span>`).join("");
+    if (!it) {
+      $("tvKind").textContent = "Juego de Navidad"; $("tvN").textContent = "";
+      stage.innerHTML = plan.idx < 0 ? `<p class="lbl">Abran el link del amigo secreto en el celular</p><p class="pr">¿Listos?</p>` : `<p class="pr">Fin del juego</p>`;
+      ctrl.innerHTML = plan.idx < 0 ? `<button class="btn gold" id="cStart" type="button">Empezar</button>` : `<button class="btn ghost" id="cBack" type="button" style="color:#fff;border-color:#fff">Volver al último paso</button>`;
+      if ($("cStart")) $("cStart").onclick = () => go(0);
+      if ($("cBack")) $("cBack").onclick = () => go(plan.items.length - 1);
+      return;
+    }
+    $("tvKind").textContent = KIND[it.kind];
+    $("tvN").textContent = `Paso ${plan.idx + 1} de ${plan.items.length}`;
+    const vs = lastVotes();
+    const voted = Object.keys(vs);
+    let h = "", c = "";
+    if (it.kind === "pick") {
+      h = `<p class="lbl">${esc(baby)}, elige un sobre</p><div class="tiles">${plan.remaining.map((_, k) => `<button class="tile env2" type="button" data-env="${k}">${k + 1}</button>`).join("")}</div>`;
+    } else if (it.kind === "final") {
+      h = `<div class="rank">${ranking().map((r, i) => `<div><i>${i + 1}</i><span>${esc(r.name)}</span><span>${r.pts}</span></div>`).join("")}</div>`;
+    } else {
+      const opts = it.kind === "gift" ? it.options.filter(n => n !== it.recipient) : it.options;
+      const rev = plan.phase === "revealed";
+      const lbl = {gift:"¿Quién se lo regaló?", dato:it.label, wish:"Alguien pidió esto en su wishlist", abuelos:"¿Los abuelos sabrán la respuesta?", best:"¿Quién hizo el mejor regalo de la noche?"}[it.kind];
+      const pr = {gift:`Abre su regalo: ${it.recipient}`, dato:`“${it.prompt}”`, wish:it.prompt, abuelos:it.prompt, best:"Voten por quien lo regaló"}[it.kind];
+      h = `<p class="lbl">${esc(lbl)}</p><p class="pr">${esc(pr)}</p>`;
+      if (it.wc) h += `<p class="sub">Comodín: ${esc(it.wc)} elige a quién le duplica los puntos${it.wcTarget ? ` → ${esc(it.wcTarget)}` : ""}</p>`;
+      if (rev && it.answerText) h += `<p class="sub">${esc(it.answerText)}</p>`;
+      h += `<div class="tiles">${opts.map(o => {
+        const ok = rev && (it.answers || []).includes(o);
+        const who = rev ? Object.entries(it.votes || {}).filter(([, ch]) => ch === o).map(([n]) => n) : [];
+        return `<div class="tile${ok ? " ok" : ""}${it.wcTarget === o ? " wc" : ""}">${esc(o)}${rev ? `<small>${who.length ? esc(who.join(", ")) : "—"}</small>` : ""}</div>`;
+      }).join("")}</div>`;
+      if (!rev) h += `<p class="lbl" style="font-size:clamp(14px,1.3vw,22px)">Votaron ${voted.length}: ${esc(voted.join(", "))}</p>`;
+      if (!rev) {
+        c += `<button class="btn red" id="cRev" type="button">Revelar</button>`;
+        c += `<select id="cAbu" aria-label="Voto de los abuelos"><option value="">Voto abuelos…</option>${opts.map(o => `<option>${esc(o)}</option>`).join("")}</select>`;
+        if (it.wc) c += `<select id="cWc" aria-label="Elección del comodín"><option value="">Comodín elige…</option>${(it.kind === "dato" ? it.options : it.options).map(o => `<option ${o === it.wcTarget ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+      } else if (it.kind === "abuelos" && it.marked == null) {
+        c += `<button class="btn gold" id="cAy" type="button">Acertaron</button><button class="btn red" id="cAn" type="button">No acertaron</button>`;
+      }
+    }
+    const canNext = it.kind === "final" || plan.phase === "revealed" && !(it.kind === "abuelos" && it.marked == null);
+    if (canNext) c += `<button class="btn gold" id="cNext" type="button">Siguiente</button>`;
+    c += `<button class="btn ghost" id="cPrev" type="button" style="color:#fff;border-color:rgba(255,255,255,.5)">Atrás</button>`;
+    if (it.kind !== "final") c += `<button class="btn ghost" id="cSkip" type="button" style="color:#fff;border-color:rgba(255,255,255,.5)">Saltar</button>`;
+    c += `<button class="btn ghost" id="cEnd" type="button" style="color:#fff;border-color:rgba(255,255,255,.5)">Terminar</button><span class="info">Flecha → avanza</span>`;
+    stage.innerHTML = h; ctrl.innerHTML = c;
+    stage.querySelectorAll("[data-env]").forEach(b => b.onclick = () => pickEnvelope(+b.dataset.env));
+    if ($("cRev")) $("cRev").onclick = reveal;
+    if ($("cAbu")) $("cAbu").onchange = e => abuVote(e.target.value);
+    if ($("cWc")) $("cWc").onchange = e => setWc(e.target.value);
+    if ($("cAy")) $("cAy").onclick = () => markAbuelos(true);
+    if ($("cAn")) $("cAn").onclick = () => markAbuelos(false);
+    if ($("cNext")) $("cNext").onclick = () => plan.idx + 1 < plan.items.length ? go(plan.idx + 1) : end();
+    if ($("cSkip")) $("cSkip").onclick = () => { if (it.kind === "pick") return pickEnvelope(Math.floor(Math.random() * plan.remaining.length)); go(plan.idx + 1); };
+    if ($("cPrev")) $("cPrev").onclick = () => { let k = plan.idx - 1; while (k >= 0 && plan.items[k].kind === "pick") k--; if (k >= 0) go(k); };
+    if ($("cEnd")) $("cEnd").onclick = end;
+  }
+  addEventListener("keydown", e => {
+    if (e.key !== "ArrowRight" || /SELECT|INPUT/.test(document.activeElement?.tagName || "")) return;
+    const b = $("cStart") || $("cRev") || $("cNext"); if (b) b.click();
+  });
+  if (plan.idx >= 0 && plan.idx < plan.items.length) { listenVotes(); await publish(); }
+  draw();
+}
+
 // ====== ARRANQUE ======
 (async () => {
   try { store = DEMO ? demoStore() : await fireStore(); }
   catch (e) { console.error(e); return fail("No se pudo conectar. Revisa tu internet y recarga."); }
   if (DEMO) show("demoBar");
-  const token = new URLSearchParams(location.search).get("p");
+  const token = QS.get("p");
   if (token && /^[a-z0-9]{10,40}$/.test(token)) return playerView(token).catch(e => { console.error(e); fail("No se pudo cargar tu página. Recarga en un rato."); });
-  return adminView();
+  return adminView(QS.has("tv"));
 })();
 }
 </script>
