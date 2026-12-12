@@ -1,0 +1,54 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == 'rodrigo.labbe@gmail.com';
+    }
+    function isPlayer(t) {
+      return exists(/databases/$(database)/documents/people/$(t));
+    }
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // Datos generales (tope, fecha): todos leen, solo el organizador escribe
+    match /settings/main {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    // Lista con los links de cada uno: solo el organizador
+    match /settings/{other} {
+      allow read, write: if isAdmin();
+    }
+
+    // Una ficha por persona, en una ruta secreta (el link). Nadie puede listarlas salvo el organizador.
+    match /people/{t} {
+      allow get: if true;
+      allow list, create, delete: if isAdmin();
+      allow update: if isAdmin() || onlyChanges(['seen', 'seenAt']);
+    }
+
+    // Wishlists: se leen con su clave; la persona edita solo los ítems
+    match /wishes/{k} {
+      allow get: if true;
+      allow list, create, delete: if isAdmin();
+      allow update: if isAdmin() || onlyChanges(['items', 'updatedAt']);
+    }
+
+    // Respuestas para el concurso: cada uno escribe y lee la suya; el organizador puede listarlas
+    match /answers/{t} {
+      allow get: if isAdmin() || isPlayer(t);
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin() || (isPlayer(t) && request.resource.data.keys().hasOnly(['name', 'a', 'updatedAt']));
+    }
+
+    // Juego del 25 (próxima versión)
+    match /game/{doc=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
