@@ -152,6 +152,12 @@ label.q{display:block;font-weight:800;margin:16px 0 6px}
 .qs .done{color:var(--pine2);font-weight:800}
 .prog{height:10px;background:#f1e6d8;border-radius:99px;overflow:hidden;margin:4px 0 6px}
 .prog i{display:block;height:100%;background:var(--red);width:0;transition:width .4s}
+.mineQ{margin-top:26px;padding-top:18px;border-top:2px dashed var(--line)}
+.mineQ h3{font-size:22px;margin-bottom:4px}
+.mineQ .small{margin:0 0 8px}
+.mineQ .wl .t b{display:block}
+.add2{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px}
+@media(min-width:560px){.add2{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}}
 .save{position:sticky;bottom:12px;margin-top:18px;display:flex;gap:10px;align-items:center;background:var(--card);padding:8px 0}
 </style>
 <section class="card qs pre">
@@ -160,6 +166,16 @@ label.q{display:block;font-weight:800;margin:16px 0 6px}
   <div class="prog"><i id="qProg"></i></div>
   <p class="small" id="qCount"></p>
   <form id="qForm"></form>
+  <div class="mineQ">
+    <h3>¿Se te ocurre una pregunta mejor?</h3>
+    <p class="small">Escríbela con tu respuesta. Entra al juego del 25 como una más, y si está buena el organizador la puede agregar para que la respondan todos.</p>
+    <ul class="wl" id="mineList"></ul>
+    <div class="add2">
+      <input id="mineQ" placeholder="Tu pregunta. Ej: ¿Cuál fue tu primer auto?" maxlength="160">
+      <input id="mineA" placeholder="Tu respuesta" maxlength="200">
+      <button class="btn" id="mineAdd" type="button">Agregar</button>
+    </div>
+  </div>
   <div class="save"><button class="btn red" id="qSave" type="button">Guardar respuestas</button><span class="small" id="qState"></span></div>
 </section>
 </div>
@@ -258,6 +274,9 @@ label.q{display:block;font-weight:800;margin:16px 0 6px}
     <h3 style="margin:20px 0 6px;font-size:22px">Equipo Duendes</h3>
     <p class="small" style="margin:0 0 8px">Un link para el celular o tablet que comparten los niños grandes.</p>
     <div class="row" id="duendesRow"><button class="btn ghost" id="duendesBtn" type="button">Crear link de los Duendes</button></div>
+    <h3 style="margin:20px 0 6px;font-size:22px">Preguntas sugeridas</h3>
+    <p class="small" style="margin:0 0 8px">Las que propuso cada uno (sin su respuesta). Ya entran al juego; si una está buena, agrégala para que la respondan todos.</p>
+    <ul class="st" id="sugList"></ul>
     <h3 style="margin:20px 0 6px;font-size:22px">El día del juego</h3>
     <p class="small" style="margin:0 0 8px" id="planInfo">Prepara el juego cuando todos hayan respondido. Arma las rondas con las respuestas, las wishlists y el sorteo.</p>
     <div class="row">
@@ -420,8 +439,11 @@ function confetti(){
   box.innerHTML = Array.from({length:60}, () => `<i style="left:${Math.random()*100}%;background:${cols[Math.floor(Math.random()*cols.length)]};animation-delay:${Math.random()*.5}s;animation-duration:${1.2+Math.random()}s"></i>`).join("");
   setTimeout(() => box.innerHTML = "", 2600);
 }
+let EXTRA = [];   // preguntas sugeridas que el organizador agregó para todos (settings/main.extraQ)
+const allQ = () => QUESTIONS.concat(EXTRA.map(e => ({id:e.id, q:e.q, ph:""})));
+const nAns = a => Object.keys(a || {}).filter(k => allQ().some(q => q.id === k)).length;
 function qFormHTML(prefix, vals, onlyNonPlayer){
-  return QUESTIONS.filter(q => !(onlyNonPlayer && q.player)).map(q => `
+  return allQ().filter(q => !(onlyNonPlayer && q.player)).map(q => `
     <label class="q" for="${prefix}${q.id}">${esc(q.q)}</label>
     <textarea id="${prefix}${q.id}" data-q="${q.id}" maxlength="300" placeholder="${esc(q.ph)}">${esc(vals[q.id]||"")}</textarea>`).join("");
 }
@@ -479,17 +501,34 @@ async function playerView(token){
 
   const prev = (await store.get("answers/" + token).catch(() => null)) || {};
   const form = $("qForm");
-  form.innerHTML = qFormHTML("q_", prev.a || {}, false);
-  const total = QUESTIONS.length;
-  const prog = () => { const n = Object.keys(readForm(form)).length; $("qProg").style.width = (n/total*100) + "%"; $("qCount").textContent = `${n} de ${total} respondidas` + (settings.deadline ? ` · hasta el ${settings.deadline}` : ""); };
-  form.oninput = () => { prog(); $("qState").textContent = "Sin guardar"; };
-  prog();
-  $("qSave").onclick = async () => {
+  EXTRA = settings.extraQ || [];
+  const vals = {...(prev.a || {})};
+  EXTRA.forEach(e => { if (!vals[e.id]) { const c = (vals.custom || []).find(c => c.q.toLowerCase() === e.q.toLowerCase()); if (c) vals[e.id] = c.a; } });
+  form.innerHTML = qFormHTML("q_", vals, false);
+  const total = allQ().length;
+  let myQs = ((prev.a && prev.a.custom) || []).slice();
+  const drawMineQ = () => {
+    const ul = $("mineList");
+    ul.innerHTML = myQs.length ? myQs.map((c, i) => `<li><span class="t"><b>${esc(c.q)}</b>${esc(c.a)}</span><button type="button" data-i="${i}" aria-label="Borrar">Borrar</button></li>`).join("") : "";
+    ul.querySelectorAll("button").forEach(b => b.onclick = async () => { myQs.splice(+b.dataset.i, 1); drawMineQ(); await saveQ(); });
+  };
+  const saveQ = async () => {
     $("qSave").disabled = true; $("qState").textContent = "Guardando…";
-    try { await store.set("answers/" + token, {name:me.name, a:readForm(form), updatedAt:Date.now()}); $("qState").textContent = "Guardado ✓"; }
+    const a = readForm(form); if (myQs.length) a.custom = myQs;
+    try { await store.set("answers/" + token, {name:me.name, a, updatedAt:Date.now()}); $("qState").textContent = "Guardado ✓"; }
     catch (e) { console.warn(e); $("qState").textContent = "No se pudo guardar. Intenta de nuevo."; }
     $("qSave").disabled = false;
   };
+  drawMineQ();
+  $("mineAdd").onclick = async () => {
+    const q = $("mineQ").value.trim(), ans = $("mineA").value.trim();
+    if (!q || !ans) { $("qState").textContent = "Escribe la pregunta y tu respuesta"; return; }
+    myQs.push({q, a:ans}); $("mineQ").value = ""; $("mineA").value = ""; drawMineQ(); await saveQ();
+  };
+  const prog = () => { const n = Object.keys(readForm(form)).length; $("qProg").style.width = (n/total*100) + "%"; $("qCount").textContent = `${n} de ${total} respondidas` + (settings.deadline ? ` · hasta el ${settings.deadline}` : ""); };
+  form.oninput = () => { prog(); $("qState").textContent = "Sin guardar"; };
+  prog();
+  $("qSave").onclick = saveQ;
 }
 async function alertMsg(t){ show("dlgNo", false); await confirmBox("Ups", t, "OK"); show("dlgNo"); }
 
@@ -539,6 +578,7 @@ async function loadAdmin(){
   $("kSave").onclick = async () => { readGameCfg(); $("kState").textContent = (await saveRoster()) ? "Guardado ✓" : "No se pudo guardar"; };
   $("duendesBtn").onclick = createDuendes;
   $("glBtn").onclick = createGrandLink;
+  renderSug();
   renderGrandLink();
   $("planBtn").onclick = preparePlan;
   renderDuendes();
@@ -632,12 +672,13 @@ async function drawStatus(){
   const base = location.origin + location.pathname;
   $("status").innerHTML = roster.people.map(p => {
     const pd = people.find(x => x.id === p.token)?.data || {};
-    const nA = Object.keys(answers.find(x => x.id === p.token)?.data?.a || {}).length;
+    const aa = answers.find(x => x.id === p.token)?.data?.a || {};
+    const nA = nAns(aa), nC = (aa.custom || []).length, tq = allQ().length;
     const nW = wishes[p.wish]?.items?.length || 0;
     const url = `${base}?p=${p.token}`;
     const msg = `Hola ${firstName(p.name)}! Este es tu link del amigo secreto ${YEAR}. Es solo tuyo, no lo reenvíes:\n${url}\n\nAhí ves a quién le regalas (tope ${s.budget || "$30.000"}), armas tu wishlist y respondes unas preguntas para el concurso del ${s.date || "25"}.`;
     return `<li><span class="nm">${esc(p.name)}</span>
-      <span class="chips"><span class="chip ${pd.seen ? "ok" : ""}">${pd.seen ? "Abrió su sorteo" : "No ha abierto"}</span><span class="chip ${nW ? "ok" : ""}">Wishlist: ${nW}</span><span class="chip ${nA >= QUESTIONS.length ? "ok" : ""}">Preguntas: ${nA}/${QUESTIONS.length}</span></span>
+      <span class="chips"><span class="chip ${pd.seen ? "ok" : ""}">${pd.seen ? "Abrió su sorteo" : "No ha abierto"}</span><span class="chip ${nW ? "ok" : ""}">Wishlist: ${nW}</span><span class="chip ${nA >= tq ? "ok" : ""}">Preguntas: ${nA}/${tq}</span>${nC ? `<span class="chip ok">Propuso ${nC}</span>` : ""}</span>
       <span class="acts"><a class="wa" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="cp" type="button" data-u="${esc(url)}">Copiar link</button></span></li>`;
   }).join("");
   $("status").querySelectorAll("[data-u]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.u); b.textContent = "Copiado ✓"; } catch { b.textContent = "No se pudo copiar"; } });
@@ -662,6 +703,7 @@ async function editGrand(i){
 
 // ====== ABUELOS: link para responder ellos ======
 async function grandView(token, me){
+  EXTRA = ((await store.get("settings/main").catch(() => null)) || {}).extraQ || [];
   const other = me.pair ? await store.get("people/" + me.pair).catch(() => null) : null;
   const ppl = [{tok:token, name:me.name}].concat(other ? [{tok:me.pair, name:other.name}] : []);
   document.querySelectorAll("#vPlayer .pre").forEach(e => { e.classList.remove("pre"); e.classList.add("hide"); });
@@ -701,10 +743,28 @@ async function renderGrandLink(){
   const msg = `Para el juego del 25: en este link responden cada uno unas preguntas cortas. Después la familia tiene que adivinar de quién es cada respuesta.\n${url}`;
   $("glRow").innerHTML = `<a class="btn" style="display:inline-flex;align-items:center;text-decoration:none;background:#1f9d55;color:#fff" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="btn ghost" type="button" id="glCopy">Copiar link</button>`;
   $("glCopy").onclick = async () => { try { await navigator.clipboard.writeText(url); $("glCopy").textContent = "Copiado ✓"; } catch { $("glCopy").textContent = "No se pudo copiar"; } };
-  const tot = QUESTIONS.filter(q => !q.player).length;
+  const tot = allQ().filter(q => !q.player).length;
   const [x, y] = await Promise.all([gl.a, gl.b].map(t => store.get("answers/" + t).catch(() => null)));
-  const n = d => Object.keys((d && d.a) || {}).length;
+  const n = d => nAns(d && d.a);
   $("glStatus").textContent = `${$("g1").value || "①"}: ${n(x)}/${tot} respondidas · ${$("g2").value || "②"}: ${n(y)}/${tot} respondidas`;
+}
+
+// ====== PREGUNTAS SUGERIDAS ======
+async function renderSug(){
+  const main = (await store.get("settings/main").catch(() => null)) || {};
+  EXTRA = main.extraQ || [];
+  const answers = await store.list("answers").catch(() => []);
+  const sug = [];
+  answers.forEach(a => ((a.data.a && a.data.a.custom) || []).forEach(c => c && c.q && sug.push({q:c.q, by:a.data.name})));
+  const added = new Set(EXTRA.map(e => e.q.toLowerCase()));
+  const ul = $("sugList");
+  const rows = EXTRA.map((e, i) => `<li><span class="nm" style="font-size:16px">${esc(e.q)}</span><span class="chips"><span class="chip ok">Agregada para todos</span></span><span class="acts"><button class="cp" type="button" data-rm="${i}">Quitar</button></span></li>`)
+    .concat(sug.filter(x => !added.has(x.q.toLowerCase())).map((x, i) => `<li><span class="nm" style="font-size:16px">${esc(x.q)}</span><span class="chips"><span class="chip">Propuesta de ${esc(x.by)}</span></span><span class="acts"><button class="cp" type="button" data-add="${i}">Agregar para todos</button></span></li>`));
+  ul.innerHTML = rows.length ? rows.join("") : `<li class="empty">Todavía nadie propone preguntas.</li>`;
+  const pend = sug.filter(x => !added.has(x.q.toLowerCase()));
+  const saveExtra = async list => { try { await store.set("settings/main", {extraQ:list}, true); renderSug(); } catch (e) { alertMsg("No se pudo guardar: " + (e.code || e.message)); } };
+  ul.querySelectorAll("[data-add]").forEach(b => b.onclick = () => saveExtra(EXTRA.concat([{id:"e" + rid(5), q:pend[+b.dataset.add].q}])));
+  ul.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => { if (await confirmBox("¿Quitar la pregunta?", "Deja de aparecer en las páginas. Las respuestas que ya dieron no entran al juego.", "Quitar")) saveExtra(EXTRA.filter((_, i) => i !== +b.dataset.rm)); });
 }
 
 // ====== JUEGO DEL 25 ======
@@ -816,11 +876,13 @@ async function preparePlan(){
   const gl = roster.grandLink || {};
   const isGrand = id => ["g1", "g2", gl.a, gl.b].includes(id);
   const ownerOf = a => isGrand(a.id) ? ABUELOS : a.data.name;
-  const qText = Object.fromEntries(QUESTIONS.map(q => [q.id, q.q]));
+  EXTRA = main.extraQ || [];
+  const qText = Object.fromEntries(allQ().map(q => [q.id, q.q]));
   const datoOpts = adults.concat(answers.some(a => isGrand(a.id) && Object.keys(a.data.a || {}).length) ? [ABUELOS] : []);
-  const datos = [], abus = [], wishes = [];
+  const datos = [], abus = [], wishes = [], customs = [];
   for (const a of answers) for (const [k, v] of Object.entries(a.data.a || {})) {
     if (!v) continue;
+    if (k === "custom") { (Array.isArray(v) ? v : []).forEach(c => c && c.q && c.a && !EXTRA.some(e => e.q.toLowerCase() === c.q.toLowerCase() && (a.data.a || {})[e.id]) && customs.push({kind:"dato", label:c.q, prompt:c.a, owner:ownerOf(a)})); continue; }
     if (k === "pabuelos") { const [q, ans] = splitAbuelosQ(v); abus.push({kind:"abuelos", prompt:q, answer:ans, from:a.data.name}); }
     else if (qText[k]) datos.push({kind:"dato", label:qText[k], prompt:v, owner:ownerOf(a)});
   }
@@ -831,7 +893,7 @@ async function preparePlan(){
   shuffle(datos); shuffle(abus); shuffle(wishes);
   // reparte para no repetir dueño seguido
   const pool = [];
-  const A = datos.slice(0, 14), B = wishes.slice(0, 5), C = hasGrand ? abus.slice(0, 4) : [];
+  const A = shuffle(shuffle(customs).slice(0, 8).concat(datos).slice(0, 16)), B = wishes.slice(0, 5), C = hasGrand ? abus.slice(0, 4) : [];
   while (A.length || B.length || C.length) {
     if (A.length) pool.push(A.shift());
     if (A.length) pool.push(A.shift());
