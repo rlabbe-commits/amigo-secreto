@@ -45,6 +45,8 @@ main{max-width:760px;margin:auto;padding:20px 16px 60px}
 .lead{color:var(--muted);margin:0 0 14px}
 .btn{background:var(--pine);color:#fff}
 .btn.red{background:var(--red)}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:12px;font-weight:800;text-decoration:none}
+.scroll{overflow-x:auto}
 .btn.ghost{background:transparent;color:var(--pine);border:2px solid var(--pine)}
 .btn.gold{background:var(--gold);color:var(--ink)}
 .btn:disabled{opacity:.5;cursor:default}
@@ -217,13 +219,35 @@ label.q{display:block;font-weight:800;margin:16px 0 6px}
 <div id="aPanel" class="hide">
   <div class="who"><span id="whoTxt"></span><button id="logoutBtn" type="button">Salir</button></div>
   <div class="tabs" role="tablist">
-    <button role="tab" data-t="tPeople" aria-selected="true" type="button">Participantes</button>
+    <button role="tab" data-t="tSum" aria-selected="true" type="button">Resumen</button>
+    <button role="tab" data-t="tPeople" aria-selected="false" type="button">Participantes</button>
     <button role="tab" data-t="tDraw" aria-selected="false" type="button">Sorteo y links</button>
     <button role="tab" data-t="tGrand" aria-selected="false" type="button">Abuelos</button>
     <button role="tab" data-t="tGame" aria-selected="false" type="button">Juego del 25</button>
   </div>
 
-  <section class="card tab" id="tPeople">
+  <style>
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 18px}
+  .kpis div{background:#f6efe6;border-radius:14px;padding:12px 14px}
+  .kpis b{display:block;font-family:"Baloo 2";font-size:30px;line-height:1.05}
+  .kpis span{font-size:13px;color:var(--muted);font-weight:700}
+  .kpis i{display:block;height:6px;border-radius:99px;background:#eadccb;margin-top:8px;overflow:hidden}
+  .kpis i em{display:block;height:100%;background:var(--pine)}
+  table.sum{width:100%;border-collapse:collapse;font-size:14px}
+  table.sum th{text-align:left;font-size:13px;color:var(--muted);padding:6px 6px;border-bottom:2px solid var(--line)}
+  table.sum td{padding:9px 6px;border-bottom:1px solid var(--line)}
+  .y{color:var(--pine2);font-weight:800}.n{color:var(--red);font-weight:800}
+  .pend{list-style:none;margin:0;padding:0}
+  .pend li{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
+  .pend .wa{min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:10px;font-weight:800;text-decoration:none;font-size:15px}
+  </style>
+  <section class="card tab" id="tSum">
+    <div class="row" style="justify-content:space-between"><h2>Resumen</h2><button class="btn ghost" id="sumRefresh" type="button">Actualizar</button></div>
+    <p class="small" id="sumWhen" style="margin:0 0 6px"></p>
+    <div id="sumBody"><p class="lead">Cargando…</p></div>
+  </section>
+
+  <section class="card tab hide" id="tPeople">
     <h2>Participantes</h2>
     <p class="lead">Los que entran al amigo secreto. Nadie puede sacar a su pareja.</p>
     <div class="ppl" id="ppl"></div>
@@ -553,6 +577,7 @@ async function adminView(tv){
     document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
     document.querySelectorAll(".tab").forEach(t => show(t.id, t.id === b.dataset.t));
     if (b.dataset.t === "tDraw") drawStatus();
+    if (b.dataset.t === "tSum") renderSummary();
   });
 }
 
@@ -579,6 +604,8 @@ async function loadAdmin(){
   $("duendesBtn").onclick = createDuendes;
   $("glBtn").onclick = createGrandLink;
   renderSug();
+  $("sumRefresh").onclick = renderSummary;
+  renderSummary();
   renderGrandLink();
   $("planBtn").onclick = preparePlan;
   renderDuendes();
@@ -747,6 +774,80 @@ async function renderGrandLink(){
   const [x, y] = await Promise.all([gl.a, gl.b].map(t => store.get("answers/" + t).catch(() => null)));
   const n = d => nAns(d && d.a);
   $("glStatus").textContent = `${$("g1").value || "①"}: ${n(x)}/${tot} respondidas · ${$("g2").value || "②"}: ${n(y)}/${tot} respondidas`;
+}
+
+// ====== RESUMEN ======
+function ago(t){
+  if (!t) return "—";
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "recién";
+  if (m < 60) return `hace ${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `hace ${h} h`;
+  const d = new Date(t);
+  return `${d.getDate()}/${d.getMonth() + 1}`;
+}
+async function renderSummary(){
+  const body = $("sumBody");
+  const s = (await store.get("settings/main").catch(() => null)) || {};
+  EXTRA = s.extraQ || [];
+  if (!s.drawnAt || !roster) { body.innerHTML = `<p class="lead">Todavía no hay sorteo.</p>`; return; }
+  const [people, answers] = await Promise.all([store.list("people"), store.list("answers").catch(() => [])]);
+  const tq = allQ().length;
+  const rows = await Promise.all(roster.people.map(async p => {
+    const pd = people.find(x => x.id === p.token)?.data || {};
+    const ad = answers.find(x => x.id === p.token)?.data || {};
+    const w = await store.get("wishes/" + p.wish).catch(() => null);
+    const a = ad.a || {};
+    return {p, seen:!!pd.seen, nW:((w && w.items) || []).length, nA:nAns(a), nC:(a.custom || []).length,
+            last:Math.max(pd.seenAt || 0, ad.updatedAt || 0, (w && w.updatedAt) || 0)};
+  }));
+  const N = rows.length;
+  const opened = rows.filter(r => r.seen).length, withW = rows.filter(r => r.nW).length;
+  const full = rows.filter(r => r.nA >= tq).length, half = rows.filter(r => r.nA && r.nA < tq).length;
+  const props = rows.reduce((t, r) => t + r.nC, 0);
+  const gl = roster.grandLink || {}, gq = allQ().filter(q => !q.player).length;
+  const gN = i => { const ids = i ? ["g2", gl.b] : ["g1", gl.a]; return Math.max(0, ...ids.map(id => nAns(answers.find(x => x.id === id)?.data?.a))); };
+  const gNames = (roster.grand || []).map(g => g.name);
+  const bar = (n, d) => `<i><em style="width:${d ? Math.round(n / d * 100) : 0}%"></em></i>`;
+  const kpis = [
+    [`${opened}/${N}`, "Abrieron su sorteo", bar(opened, N)],
+    [`${withW}/${N}`, "Armaron wishlist", bar(withW, N)],
+    [`${full}/${N}`, `Preguntas completas${half ? ` · ${half} a medias` : ""}`, bar(full, N)],
+    [`${props}`, "Preguntas propuestas", ""],
+    [gNames[0] ? `${gN(0) + gN(1)}/${gq * 2}` : "—", gNames[0] ? `Abuelos: ${esc(gNames[0])} ${gN(0)}/${gq} · ${esc(gNames[1] || "")} ${gN(1)}/${gq}` : "Abuelos", gNames[0] ? bar(gN(0) + gN(1), gq * 2) : ""]
+  ];
+  const base = location.origin + location.pathname;
+  const yes = (ok, t) => `<span class="${ok ? "y" : "n"}">${esc(t)}</span>`;
+  const table = `<div class="scroll"><table class="sum stack"><thead><tr><th>Nombre</th><th>Sorteo</th><th>Wishlist</th><th>Preguntas</th><th>Últ. vez</th></tr></thead><tbody>${
+    rows.map(r => `<tr><td><b>${esc(r.p.name)}</b></td><td>${yes(r.seen, r.seen ? "Abierto" : "Sin abrir")}</td><td>${yes(r.nW, r.nW ? `${r.nW} ${r.nW === 1 ? "ítem" : "ítems"}` : "Vacía")}</td><td>${yes(r.nA >= tq, `${r.nA}/${tq}`)}${r.nC ? ` <span class="small">+${r.nC} propia${r.nC > 1 ? "s" : ""}</span>` : ""}</td><td class="small">${ago(r.last)}</td></tr>`).join("")
+  }</tbody></table></div>`;
+  const pend = rows.map(r => {
+    const f = [];
+    if (!r.seen) f.push(["abrir tu sorteo", "abrir su sorteo"]);
+    if (!r.nW) f.push(["armar tu wishlist", "armar su wishlist"]);
+    if (r.nA < tq) f.push(r.nA ? ["terminar las preguntas", "terminar las preguntas"] : ["responder las preguntas", "responder las preguntas"]);
+    return {r, f};
+  }).filter(x => x.f.length);
+  const list = (arr) => arr.length > 1 ? arr.slice(0, -1).join(", ") + " y " + arr[arr.length - 1] : arr[0];
+  const pendHTML = pend.length ? `<ul class="pend">${pend.map(({r, f}) => {
+    const msg = `Hola ${r.p.name}! Te falta ${list(f.map(x => x[0]))} para el amigo secreto 🎄 Acuérdate que las preguntas son hasta el ${s.deadline || "22 dic"}.\n${base}?p=${r.p.token}`;
+    return `<li><span><b>${esc(r.p.name)}</b> · le falta ${esc(list(f.map(x => x[1])))}</span><a class="wa" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Recordar por WhatsApp</a></li>`;
+  }).join("")}</ul>` : `<p class="lead">Nadie está atrasado 🎉</p>`;
+  const groupTxt = (() => {
+    const q = rows.filter(r => r.nA < tq).map(r => r.p.name), w = rows.filter(r => !r.nW).map(r => r.p.name);
+    const parts = [];
+    if (q.length) parts.push(`📝 Preguntas: ${list(q)}`);
+    if (w.length) parts.push(`🎁 Wishlist: ${list(w)}`);
+    return parts.length ? `Vamos familia 🎄 Todavía faltan:\n${parts.join("\n")}\nLas preguntas son hasta el ${s.deadline || "22 dic"} 🙏` : "";
+  })();
+  body.innerHTML = `<div class="kpis">${kpis.map(k => `<div><b>${k[0]}</b><span>${k[1]}</span>${k[2]}</div>`).join("")}</div>
+    ${table}
+    <h3 style="margin:22px 0 4px;font-size:22px">Pendientes</h3>
+    ${pendHTML}
+    ${groupTxt ? `<div class="row" style="margin-top:12px"><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none;background:#1f9d55;color:#fff" href="https://wa.me/?text=${encodeURIComponent(groupTxt)}" target="_blank" rel="noopener">Recordatorio para el grupo</a><button class="btn ghost" type="button" id="grpCopy">Copiar texto</button></div>` : ""}`;
+  if ($("grpCopy")) $("grpCopy").onclick = async () => { try { await navigator.clipboard.writeText(groupTxt); $("grpCopy").textContent = "Copiado ✓"; } catch { $("grpCopy").textContent = "No se pudo copiar"; } };
+  $("sumWhen").textContent = "Actualizado " + new Date().toLocaleTimeString("es-CL", {hour:"2-digit", minute:"2-digit"});
 }
 
 // ====== PREGUNTAS SUGERIDAS ======
