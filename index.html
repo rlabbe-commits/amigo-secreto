@@ -705,7 +705,7 @@ async function drawStatus(){
     const url = `${base}?p=${p.token}`;
     const msg = `Hola ${firstName(p.name)}! Este es tu link del amigo secreto ${YEAR}. Es solo tuyo, no lo reenvíes:\n${url}\n\nAhí ves a quién le regalas (tope ${s.budget || "$30.000"}), armas tu wishlist y respondes unas preguntas para el concurso del ${s.date || "25"}.`;
     return `<li><span class="nm">${esc(p.name)}</span>
-      <span class="chips"><span class="chip ${pd.seen ? "ok" : ""}">${pd.seen ? "Abrió su sorteo" : "No ha abierto"}</span><span class="chip ${nW ? "ok" : ""}">Wishlist: ${nW}</span><span class="chip ${nA >= tq ? "ok" : ""}">Preguntas: ${nA}/${tq}</span>${nC ? `<span class="chip ok">Propuso ${nC}</span>` : ""}</span>
+      <span class="chips"><span class="chip ${pd.seen || nA || nW ? "ok" : ""}">${pd.seen || nA || nW ? "Abrió su link" : "No ha abierto"}</span><span class="chip ${nW ? "ok" : ""}">Wishlist: ${nW}</span><span class="chip ${nA ? "ok" : ""}">Preguntas: ${nA ? `sí (${nA})` : "no"}</span>${nC ? `<span class="chip ok">Propuso ${nC}</span>` : ""}</span>
       <span class="acts"><a class="wa" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="cp" type="button" data-u="${esc(url)}">Copiar link</button></span></li>`;
   }).join("");
   $("status").querySelectorAll("[data-u]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.u); b.textContent = "Copiado ✓"; } catch { b.textContent = "No se pudo copiar"; } });
@@ -799,12 +799,12 @@ async function renderSummary(){
     const ad = answers.find(x => x.id === p.token)?.data || {};
     const w = await store.get("wishes/" + p.wish).catch(() => null);
     const a = ad.a || {};
-    return {p, seen:!!pd.seen, nW:((w && w.items) || []).length, nA:nAns(a), nC:(a.custom || []).length,
+    return {p, seen:!!pd.seen || !!((w && w.items) || []).length || nAns(a) > 0, nW:((w && w.items) || []).length, nA:nAns(a), nC:(a.custom || []).length,
             last:Math.max(pd.seenAt || 0, ad.updatedAt || 0, (w && w.updatedAt) || 0)};
   }));
   const N = rows.length;
   const opened = rows.filter(r => r.seen).length, withW = rows.filter(r => r.nW).length;
-  const full = rows.filter(r => r.nA >= tq).length, half = rows.filter(r => r.nA && r.nA < tq).length;
+  const answered = rows.filter(r => r.nA > 0).length;
   const props = rows.reduce((t, r) => t + r.nC, 0);
   const gl = roster.grandLink || {}, gq = allQ().filter(q => !q.player).length;
   const gN = i => { const ids = i ? ["g2", gl.b] : ["g1", gl.a]; return Math.max(0, ...ids.map(id => nAns(answers.find(x => x.id === id)?.data?.a))); };
@@ -813,20 +813,20 @@ async function renderSummary(){
   const kpis = [
     [`${opened}/${N}`, "Abrieron su sorteo", bar(opened, N)],
     [`${withW}/${N}`, "Armaron wishlist", bar(withW, N)],
-    [`${full}/${N}`, `Preguntas completas${half ? ` · ${half} a medias` : ""}`, bar(full, N)],
+    [`${answered}/${N}`, "Respondieron preguntas", bar(answered, N)],
     [`${props}`, "Preguntas propuestas", ""],
     [gNames[0] ? `${gN(0) + gN(1)}/${gq * 2}` : "—", gNames[0] ? `Abuelos: ${esc(gNames[0])} ${gN(0)}/${gq} · ${esc(gNames[1] || "")} ${gN(1)}/${gq}` : "Abuelos", gNames[0] ? bar(gN(0) + gN(1), gq * 2) : ""]
   ];
   const base = location.origin + location.pathname;
   const yes = (ok, t) => `<span class="${ok ? "y" : "n"}">${esc(t)}</span>`;
   const table = `<div class="scroll"><table class="sum stack"><thead><tr><th>Nombre</th><th>Sorteo</th><th>Wishlist</th><th>Preguntas</th><th>Últ. vez</th></tr></thead><tbody>${
-    rows.map(r => `<tr><td><b>${esc(r.p.name)}</b></td><td>${yes(r.seen, r.seen ? "Abierto" : "Sin abrir")}</td><td>${yes(r.nW, r.nW ? `${r.nW} ${r.nW === 1 ? "ítem" : "ítems"}` : "Vacía")}</td><td>${yes(r.nA >= tq, `${r.nA}/${tq}`)}${r.nC ? ` <span class="small">+${r.nC} propia${r.nC > 1 ? "s" : ""}</span>` : ""}</td><td class="small">${ago(r.last)}</td></tr>`).join("")
+    rows.map(r => `<tr><td><b>${esc(r.p.name)}</b></td><td>${yes(r.seen, r.seen ? "Abierto" : "Sin abrir")}</td><td>${yes(r.nW, r.nW ? `${r.nW} ${r.nW === 1 ? "ítem" : "ítems"}` : "Vacía")}</td><td>${yes(r.nA > 0, r.nA ? `Sí (${r.nA})` : "No")}${r.nC ? ` <span class="small">+${r.nC} propia${r.nC > 1 ? "s" : ""}</span>` : ""}</td><td class="small">${ago(r.last)}</td></tr>`).join("")
   }</tbody></table></div>`;
   const pend = rows.map(r => {
     const f = [];
     if (!r.seen) f.push(["abrir tu sorteo", "abrir su sorteo"]);
     if (!r.nW) f.push(["armar tu wishlist", "armar su wishlist"]);
-    if (r.nA < tq) f.push(r.nA ? ["terminar las preguntas", "terminar las preguntas"] : ["responder las preguntas", "responder las preguntas"]);
+    if (!r.nA) f.push(["responder las preguntas", "responder las preguntas"]);
     return {r, f};
   }).filter(x => x.f.length);
   const list = (arr) => arr.length > 1 ? arr.slice(0, -1).join(", ") + " y " + arr[arr.length - 1] : arr[0];
@@ -835,7 +835,7 @@ async function renderSummary(){
     return `<li><span><b>${esc(r.p.name)}</b> · le falta ${esc(list(f.map(x => x[1])))}</span><a class="wa" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Recordar por WhatsApp</a></li>`;
   }).join("")}</ul>` : `<p class="lead">Nadie está atrasado 🎉</p>`;
   const groupTxt = (() => {
-    const q = rows.filter(r => r.nA < tq).map(r => r.p.name), w = rows.filter(r => !r.nW).map(r => r.p.name);
+    const q = rows.filter(r => !r.nA).map(r => r.p.name), w = rows.filter(r => !r.nW).map(r => r.p.name);
     const parts = [];
     if (q.length) parts.push(`📝 Preguntas: ${list(q)}`);
     if (w.length) parts.push(`🎁 Wishlist: ${list(w)}`);
