@@ -995,7 +995,7 @@ async function preparePlan(){
   const norm = t => String(t || "").trim().toLowerCase();
   const skip = new Set((main.skip || []).map(norm));
   const keep = it => !skip.has(norm(it.prompt));
-  if (Array.isArray(main.abuelosQs) && main.abuelosQs.length) { abus.length = 0; main.abuelosQs.forEach(x => abus.push({kind:"abuelos", prompt:x.q, answer:x.a, from:x.from || ""})); }
+  if (Array.isArray(main.abuelosQs) && main.abuelosQs.length) { abus.length = 0; main.abuelosQs.forEach(x => abus.push(Array.isArray(x.choices) && x.choices.length ? {kind:"abuelos", prompt:x.q, answer:x.a, from:x.from || "", choice:true, choices:x.choices} : {kind:"abuelos", prompt:x.q, answer:x.a, from:x.from || ""})); }
   const dOk = datos.filter(keep), cOk = customs.filter(keep), wOk = wishes.filter(keep);
   datos.length = 0; datos.push(...dOk); customs.length = 0; customs.push(...cOk); wishes.length = 0; wishes.push(...wOk);
   shuffle(datos); shuffle(abus); shuffle(wishes);
@@ -1035,7 +1035,7 @@ async function preparePlan(){
     if (it.kind === "gift" || it.kind === "best") it.options = adults.slice();
     if (it.kind === "dato") it.options = datoOpts.slice();
     if (it.kind === "wish") it.options = adults.slice();
-    if (it.kind === "abuelos") it.options = [YES, NO];
+    if (it.kind === "abuelos") it.options = it.choice ? shuffle(it.choices.slice()) : [YES, NO];
   });
   const players = adults.concat(roster.game.duendes ? [DUENDES] : [], hasGrand ? [ABUELOS] : []);
   const plan = {items, idx:-1, phase:"", remaining:recips, giverOf, scores:Object.fromEntries(players.map(n => [n, 0])), players, createdAt:Date.now()};
@@ -1073,7 +1073,7 @@ async function tvView(){
     if (it.kind === "gift") { st.recipient = it.recipient; st.prompt = `Abre su regalo: ${it.recipient}`; st.label = "¿Quién se lo regaló?"; st.options = (it.options || []).filter(n => n !== it.recipient); }
     if (it.kind === "dato") { st.label = it.label; st.prompt = `“${it.prompt}”`; }
     if (it.kind === "wish") { st.label = "Alguien pidió esto en su wishlist"; st.prompt = it.prompt; }
-    if (it.kind === "abuelos") { st.label = "¿Los abuelos sabrán la respuesta?"; st.prompt = it.prompt; }
+    if (it.kind === "abuelos") { st.label = it.choice ? "¿Cuánto conoces a los abuelos?" : "¿Los abuelos sabrán la respuesta?"; st.prompt = it.prompt; }
     if (it.kind === "best") { st.label = "¿Quién hizo el mejor regalo de la noche?"; st.prompt = "Vota por quien lo regaló"; }
     if (it.kind === "final") { st.prompt = "Ranking final"; st.ranking = ranking(); }
     if (it.wc) st.wc = {kid:it.wc, target:it.wcTarget || null};
@@ -1114,7 +1114,11 @@ async function tvView(){
       right.forEach(n => g[n] = it.wcTarget === n ? 200 : 100);
       it.answers = [it.owner]; it.answerText = `Era de ${it.owner}`;
     }
-    if (it.kind === "abuelos") { it.answers = []; it.answerText = it.answer ? `Respuesta: ${it.answer}` : "Que los abuelos respondan"; }
+    if (it.kind === "abuelos" && it.choice) {
+      const right = Object.entries(vs).filter(([n, c]) => n !== ABUELOS && c === it.answer).map(([n]) => n);
+      right.forEach(n => g[n] = it.wcTarget === n ? 200 : 100);
+      it.answers = [it.answer]; it.answerText = `Respuesta: ${it.answer}`; it.marked = true;
+    } else if (it.kind === "abuelos") { it.answers = []; it.answerText = it.answer ? `Respuesta: ${it.answer}` : "Que los abuelos respondan"; }
     if (it.kind === "best") {
       const tally = {};
       Object.entries(vs).forEach(([n, c]) => { if (n !== c) tally[c] = (tally[c] || 0) + 1; });
@@ -1170,7 +1174,7 @@ async function tvView(){
     } else {
       const opts = it.kind === "gift" ? it.options.filter(n => n !== it.recipient) : it.options;
       const rev = plan.phase === "revealed";
-      const lbl = {gift:"¿Quién se lo regaló?", dato:it.label, wish:"Alguien pidió esto en su wishlist", abuelos:"¿Los abuelos sabrán la respuesta?", best:"¿Quién hizo el mejor regalo de la noche?"}[it.kind];
+      const lbl = {gift:"¿Quién se lo regaló?", dato:it.label, wish:"Alguien pidió esto en su wishlist", abuelos:it.choice ? "¿Cuánto conoces a los abuelos?" : "¿Los abuelos sabrán la respuesta?", best:"¿Quién hizo el mejor regalo de la noche?"}[it.kind];
       const pr = {gift:`Abre su regalo: ${it.recipient}`, dato:`“${it.prompt}”`, wish:it.prompt, abuelos:it.prompt, best:"Voten por quien lo regaló"}[it.kind];
       h = `<p class="lbl">${esc(lbl)}</p><p class="pr">${esc(pr)}</p>`;
       if (it.wc) h += `<p class="sub">Comodín: ${esc(it.wc)} elige a quién le duplica los puntos${it.wcTarget ? ` → ${esc(it.wcTarget)}` : ""}</p>`;
@@ -1183,7 +1187,7 @@ async function tvView(){
       if (!rev) h += `<p class="lbl" style="font-size:clamp(14px,1.3vw,22px)">Votaron ${voted.length}: ${esc(voted.join(", "))}</p>`;
       if (!rev) {
         c += `<button class="btn red" id="cRev" type="button">Revelar</button>`;
-        c += `<select id="cAbu" aria-label="Voto de los abuelos"><option value="">Voto abuelos…</option>${opts.map(o => `<option>${esc(o)}</option>`).join("")}</select>`;
+        if (!(it.kind === "abuelos" && it.choice)) c += `<select id="cAbu" aria-label="Voto de los abuelos"><option value="">Voto abuelos…</option>${opts.map(o => `<option>${esc(o)}</option>`).join("")}</select>`;
         if (it.wc) c += `<select id="cWc" aria-label="Elección del comodín"><option value="">Comodín elige…</option>${(it.kind === "dato" ? it.options : it.options).map(o => `<option ${o === it.wcTarget ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
       } else if (it.kind === "abuelos" && it.marked == null) {
         c += `<button class="btn gold" id="cAy" type="button">Acertaron</button><button class="btn red" id="cAn" type="button">No acertaron</button>`;
