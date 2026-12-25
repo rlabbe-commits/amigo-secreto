@@ -991,10 +991,22 @@ async function preparePlan(){
     const w = await store.get("wishes/" + p.wish).catch(() => null);
     shuffle(((w && w.items) || []).slice()).slice(0, 2).forEach(it => wishes.push({kind:"wish", prompt:it.t, owner:p.name}));
   }
+  // Ajustes del organizador: respuestas que no sirven para adivinar y preguntas de abuelos curadas
+  const norm = t => String(t || "").trim().toLowerCase();
+  const skip = new Set((main.skip || []).map(norm));
+  const keep = it => !skip.has(norm(it.prompt));
+  if (Array.isArray(main.abuelosQs) && main.abuelosQs.length) { abus.length = 0; main.abuelosQs.forEach(x => abus.push({kind:"abuelos", prompt:x.q, answer:x.a, from:x.from || ""})); }
+  const dOk = datos.filter(keep), cOk = customs.filter(keep), wOk = wishes.filter(keep);
+  datos.length = 0; datos.push(...dOk); customs.length = 0; customs.push(...cOk); wishes.length = 0; wishes.push(...wOk);
   shuffle(datos); shuffle(abus); shuffle(wishes);
+  // Reparte los datos por persona para que todos aparezcan (las preguntas propias primero)
+  const byOwner = {};
+  customs.concat(datos).forEach(it => (byOwner[it.owner] = byOwner[it.owner] || []).push(it));
+  const owners = shuffle(Object.keys(byOwner)), fair = [];
+  while (fair.length < 16 && owners.some(o => byOwner[o].length)) for (const o of owners) { if (byOwner[o].length && fair.length < 16) fair.push(byOwner[o].shift()); }
   // reparte para no repetir dueño seguido
   const pool = [];
-  const A = shuffle(shuffle(customs).slice(0, 8).concat(datos).slice(0, 16)), B = wishes.slice(0, 5), C = hasGrand ? abus.slice(0, 4) : [];
+  const A = shuffle(fair), B = wishes.slice(0, 5), C = hasGrand ? abus.slice(0, 4) : [];
   while (A.length || B.length || C.length) {
     if (A.length) pool.push(A.shift());
     if (A.length) pool.push(A.shift());
