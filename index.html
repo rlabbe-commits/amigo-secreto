@@ -885,7 +885,7 @@ function playerGame(token, me){
     last = st;
     const live = !!(st && st.active);
     show("gameCard", live || team);
-    if (!team) { pre(!live || preOpen); show("gShowPre", live); }
+    if (!team) { pre(!live); show("gShowPre", false); }
     const box = $("gOpts");
     if (!live) { $("gKind").textContent = "Juego del 25"; $("gLabel").textContent = ""; $("gPrompt").textContent = "El juego todavía no parte. Deja esta página abierta."; box.innerHTML = ""; $("gNote").textContent = ""; return; }
     $("gKind").textContent = KIND[st.kind] || "En vivo";
