@@ -1028,7 +1028,7 @@ async function preparePlan(){
       items.push(it);
     }
   });
-  items.push({kind:"best"}, {kind:"final"});
+  items.push({kind:"final"});
   const pid = rid(6);
   items.forEach((it, i) => {
     it.id = `${pid}-${i}`;
